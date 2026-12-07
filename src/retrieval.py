@@ -10,9 +10,28 @@ import chromadb
 from fastembed import TextEmbedding
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-CHROMA_DIR = ROOT_DIR / "data" / "chroma"
+CHROMA_DIR = ROOT_DIR / "Data" / "chroma"
 COLLECTION_NAME = "movie_buddy_titles"
 MODEL_NAME = "BAAI/bge-small-en-v1.5"
+
+_embedder: TextEmbedding | None = None
+_chroma_clients: dict[str, chromadb.ClientAPI] = {}
+
+
+def get_embedder() -> TextEmbedding:
+    """Lazily load and cache the embedding model on first request."""
+    global _embedder
+    if _embedder is None:
+        _embedder = TextEmbedding(model_name=MODEL_NAME)
+    return _embedder
+
+
+def get_chroma_client(chroma_dir: Path) -> chromadb.ClientAPI:
+    """Lazily initialize and cache the ChromaDB PersistentClient."""
+    key = str(chroma_dir)
+    if key not in _chroma_clients:
+        _chroma_clients[key] = chromadb.PersistentClient(path=key)
+    return _chroma_clients[key]
 
 LANGUAGES = [
     "Kannada", "Hindi", "Tamil", "Telugu", "Malayalam",
@@ -105,9 +124,9 @@ def retrieve(
     collection_name: str = COLLECTION_NAME,
 ) -> dict[str, Any]:
     """Retrieve up to top_k matching titles from ChromaDB, or suggest a filter to relax."""
-    client = chromadb.PersistentClient(path=str(chroma_dir))
+    client = get_chroma_client(chroma_dir)
     col = client.get_collection(collection_name)
-    embedder = TextEmbedding(model_name=MODEL_NAME)
+    embedder = get_embedder()
 
     filters = extract_filters(query)
     where = _build_where_clause(filters)
